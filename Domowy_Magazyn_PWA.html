@@ -1,0 +1,2489 @@
+<!DOCTYPE html>
+<html lang="pl" class="antialiased">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+
+  <!-- Konfiguracja PWA dla iOS (Safari / Dodaj do ekranu początkowego) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Magazyn" />
+  <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+  <title>Domowy Magazyn & QR</title>
+
+  <!-- Dynamiczne tagi manifestu i ikony iOS -->
+  <link id="apple-touch-icon" rel="apple-touch-icon" href="" />
+  <link id="pwa-manifest" rel="manifest" href="" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'media',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            iosBlue: '#007AFF',
+            iosGreen: '#34C759',
+            iosRed: '#FF3B30',
+            iosOrange: '#FF9500',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Czcionka Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Ikony Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+  <!-- Biblioteki QR: generowanie (QRCode.js) oraz skanowanie aparatem (html5-qrcode) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <style>
+    /* Obsługa bezpiecznych obszarów iPhone'a (Notch / Dynamic Island / pasek Home) */
+    :root {
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+      --sal: env(safe-area-inset-left, 0px);
+      --sar: env(safe-area-inset-right, 0px);
+    }
+
+    body {
+      padding-top: var(--sat);
+      padding-bottom: calc(5.5rem + var(--sab));
+      padding-left: var(--sal);
+      padding-right: var(--sar);
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+
+    .bottom-nav {
+      padding-bottom: calc(0.5rem + var(--sab));
+    }
+
+    /* Ukrywanie paska przewijania dla poziomych filtrów */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Stylizacja czytnika QR */
+    #qr-reader {
+      border: none !important;
+      border-radius: 1.25rem;
+      overflow: hidden;
+    }
+    #qr-reader video {
+      object-fit: cover !important;
+      border-radius: 1.25rem;
+    }
+    #qr-reader__dashboard_section_csr button {
+      background-color: #007AFF !important;
+      color: white !important;
+      border: none !important;
+      padding: 0.65rem 1.25rem !important;
+      border-radius: 0.75rem !important;
+      font-weight: 600 !important;
+      margin-top: 0.5rem !important;
+    }
+
+    /* Style do wydruku etykiet QR */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #print-label-area, #print-label-area * {
+        visibility: visible;
+      }
+      #print-label-area {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white !important;
+        color: black !important;
+        padding: 20px;
+        border: 2px solid #000;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen select-none">
+
+  <!-- POWIADOMIENIE TOAST (zamiast alert) -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[92%] max-w-md pointer-events-none flex flex-col gap-2" style="margin-top: var(--sat);"></div>
+
+  <!-- GÓRNY PASEK NAWIGACJI -->
+  <header class="sticky top-0 z-30 bg-slate-50/85 dark:bg-slate-950/85 backdrop-blur-xl border-b border-slate-200/70 dark:border-slate-800/70 px-4 py-3 transition-colors">
+    <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="btn-back" onclick="goBack()" class="hidden p-2 -ml-2 rounded-full text-iosBlue active:bg-slate-200/60 dark:active:bg-slate-800 transition flex items-center gap-1 font-medium">
+          <i class="ph-bold ph-caret-left text-xl"></i>
+          <span class="text-sm">Wróć</span>
+        </button>
+        <div class="min-w-0">
+          <p id="header-subtitle" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 truncate">Domowy Magazyn</p>
+          <h1 id="header-title" class="text-xl font-bold tracking-tight truncate">Lokalizacje</h1>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Status synchronizacji / Diagnostyka / Kopia JSON -->
+        <button onclick="openSpaceModal()" id="btn-space-badge" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 active:scale-95 transition" title="Status połączenia i kopia zapasowa">
+          <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+          <span id="space-code-label" class="max-w-[115px] truncate">Łączenie...</span>
+        </button>
+
+        <!-- Przycisk pomocy PWA dla iOS -->
+        <button onclick="openPwaHelpModal()" class="p-2 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 active:scale-95 transition" aria-label="Dodaj na ekran iPhone">
+          <i class="ph-bold ph-export text-lg"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- GŁÓWNY KONTENER WIDOKÓW -->
+  <main class="max-w-2xl mx-auto px-4 pt-4 pb-8">
+
+    <!-- WIDOK 1: MAGAZYN (Lokalizacje -> Regały -> Boxy -> Przedmioty) -->
+    <section id="view-warehouse" class="space-y-4">
+      <!-- Ścieżka nawigacji (Breadcrumbs) -->
+      <div id="breadcrumbs" class="hidden flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 overflow-x-auto no-scrollbar py-1"></div>
+
+      <!-- Karta informacyjna aktualnego poziomu -->
+      <div id="context-banner" class="hidden bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"></div>
+
+      <!-- Pasek sortowania i filtrowania (widoczny wewnątrz Boxa) -->
+      <div id="box-controls" class="hidden space-y-2.5">
+        <div class="flex gap-2">
+          <div class="relative flex-1">
+            <i class="ph ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+            <input type="text" id="box-search-input" oninput="renderCurrentView()" placeholder="Szukaj w tym boxie..." class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-iosBlue" />
+          </div>
+          <select id="box-sort-select" onchange="renderCurrentView()" class="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-iosBlue">
+            <option value="newest">Najnowsze</option>
+            <option value="name_asc">Nazwa A-Z</option>
+            <option value="name_desc">Nazwa Z-A</option>
+            <option value="cat_asc">Kategoria A-Z</option>
+            <option value="sell_desc">Sprzedaż: najdroższe</option>
+            <option value="sell_asc">Sprzedaż: najtańsze</option>
+            <option value="buy_desc">Zakup: najdroższe</option>
+            <option value="buy_asc">Zakup: najtańsze</option>
+            <option value="profit_desc">Największy zysk</option>
+          </select>
+        </div>
+        <!-- Filtry kategorii w Boxie -->
+        <div id="box-category-pills" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+      </div>
+
+      <!-- Główna lista elementów na danym poziomie -->
+      <div id="warehouse-list" class="space-y-3"></div>
+
+      <!-- Przycisk dodawania -->
+      <div id="warehouse-add-wrapper" class="pt-2">
+        <button id="btn-primary-add" onclick="handlePrimaryAdd()" class="w-full py-3.5 px-4 rounded-2xl bg-iosBlue text-white font-semibold text-base shadow-lg shadow-blue-500/20 active:scale-[0.98] transition flex items-center justify-center gap-2">
+          <i class="ph-bold ph-plus text-xl"></i>
+          <span id="btn-primary-add-label">Dodaj lokalizację</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- WIDOK 2: GLOBALNA WYSZUKIWARKA -->
+    <section id="view-search" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 p-3.5 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 space-y-3">
+        <div class="relative">
+          <i class="ph-bold ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg"></i>
+          <input type="text" id="global-search-input" oninput="renderGlobalSearch()" placeholder="Wpisz nazwę przedmiotu, kategorię lub box..." class="w-full pl-10 pr-9 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-iosBlue" />
+          <button onclick="document.getElementById('global-search-input').value=''; renderGlobalSearch();" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+            <i class="ph-fill ph-x-circle text-lg"></i>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <select id="global-filter-loc" onchange="renderGlobalSearch()" class="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-iosBlue">
+            <option value="all">Wszystkie lokalizacje</option>
+          </select>
+          <select id="global-filter-cat" onchange="renderGlobalSearch()" class="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-iosBlue">
+            <option value="all">Wszystkie kategorie</option>
+          </select>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-slate-500">Sortuj według:</span>
+          <select id="global-sort-select" onchange="renderGlobalSearch()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-iosBlue">
+            <option value="newest">Ostatnio dodane</option>
+            <option value="name_asc">Nazwa A-Z</option>
+            <option value="name_desc">Nazwa Z-A</option>
+            <option value="cat_asc">Kategoria A-Z</option>
+            <option value="sell_desc">Cena sprzedaży (malejąco)</option>
+            <option value="sell_asc">Cena sprzedaży (rosnąco)</option>
+            <option value="buy_desc">Cena zakupu (malejąco)</option>
+            <option value="buy_asc">Cena zakupu (rosnąco)</option>
+            <option value="profit_desc">Potencjalny zysk (malejąco)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="global-search-summary" class="flex items-center justify-between text-xs font-semibold text-slate-500 px-1"></div>
+      <div id="global-search-results" class="space-y-3"></div>
+    </section>
+
+    <!-- WIDOK 3: SKANER KODÓW QR -->
+    <section id="view-scanner" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 shadow-sm border border-slate-200/80 dark:border-slate-800 text-center space-y-4">
+        <div class="w-12 h-12 rounded-2xl bg-blue-500/10 text-iosBlue flex items-center justify-center mx-auto">
+          <i class="ph-bold ph-qr-code text-2xl"></i>
+        </div>
+        <div>
+          <h2 class="text-lg font-bold">Skanuj kod QR Lokalizacji, Regału lub Boxa</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Skieruj aparat na etykietę, aby natychmiast otworzyć zawartość. Działa też bezpośrednio w zwykłym aparacie iPhone'a!</p>
+        </div>
+
+        <!-- Kontener kamery -->
+        <div class="relative bg-slate-900 rounded-2xl overflow-hidden min-h-[260px] flex items-center justify-center">
+          <div id="qr-reader" class="w-full"></div>
+          <div id="scanner-placeholder" class="p-6 text-center space-y-3">
+            <i class="ph ph-camera text-4xl text-slate-400"></i>
+            <p class="text-xs text-slate-300">Aparat jest gotowy do uruchomienia</p>
+            <button onclick="startQrScanner()" class="px-5 py-2.5 rounded-xl bg-iosBlue text-white text-sm font-semibold shadow-md active:scale-95 transition">
+              Włącz aparat i skanuj
+            </button>
+          </div>
+        </div>
+
+        <div id="scanner-controls" class="hidden flex justify-center gap-2">
+          <button onclick="stopQrScanner()" class="px-4 py-2 rounded-xl bg-rose-500/10 text-iosRed text-xs font-semibold">
+            Zatrzymaj kamerę
+          </button>
+        </div>
+
+        <!-- Szybki wybór bez kamery -->
+        <div class="pt-3 border-t border-slate-200 dark:border-slate-800 text-left space-y-2">
+          <label class="text-xs font-semibold text-slate-500">Lub przejdź bezpośrednio do lokalizacji / regału / boxa:</label>
+          <select id="quick-box-jump" onchange="jumpToSelectedTarget(this.value)" class="w-full px-3 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium focus:outline-none">
+            <option value="">-- Wybierz lokalizację, regał lub box --</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- WIDOK 4: STATYSTYKI I PODSUMOWANIE FINANSOWE -->
+    <section id="view-stats" class="hidden space-y-4">
+      <div class="grid grid-cols-2 gap-3">
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Koszt zakupu (razem)</p>
+          <p id="stat-total-buy" class="text-xl font-bold mt-1 text-slate-900 dark:text-white">0,00 zł</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Wartość sprzedaży</p>
+          <p id="stat-total-sell" class="text-xl font-bold mt-1 text-iosBlue">0,00 zł</p>
+        </div>
+        <div class="col-span-2 bg-gradient-to-r from-emerald-500 to-teal-600 p-4 rounded-2xl text-white shadow-md flex items-center justify-between">
+          <div>
+            <p class="text-xs font-medium text-emerald-100">Szacowany zysk na czysto</p>
+            <p id="stat-total-profit" class="text-2xl font-bold mt-0.5">+0,00 zł</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center">
+            <i class="ph-bold ph-trend-up text-2xl"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- Liczniki zasobów -->
+      <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm grid grid-cols-4 text-center divide-x divide-slate-200 dark:divide-slate-800">
+        <div>
+          <p id="stat-count-loc" class="text-lg font-bold">0</p>
+          <p class="text-[11px] text-slate-500">Lokalizacje</p>
+        </div>
+        <div>
+          <p id="stat-count-rack" class="text-lg font-bold">0</p>
+          <p class="text-[11px] text-slate-500">Regały</p>
+        </div>
+        <div>
+          <p id="stat-count-box" class="text-lg font-bold">0</p>
+          <p class="text-[11px] text-slate-500">Boxy</p>
+        </div>
+        <div>
+          <p id="stat-count-item" class="text-lg font-bold text-iosBlue">0</p>
+          <p class="text-[11px] text-slate-500">Przedmioty</p>
+        </div>
+      </div>
+
+      <!-- Podsumowanie według kategorii -->
+      <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
+        <h3 class="text-sm font-bold">Podział według kategorii</h3>
+        <div id="stat-categories-list" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Podsumowanie według lokalizacji -->
+      <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
+        <h3 class="text-sm font-bold">Wartość według lokalizacji</h3>
+        <div id="stat-locations-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- DOLNY PASEK NAWIGACJI (iOS Tab Bar) -->
+  <nav class="bottom-nav fixed bottom-0 left-0 right-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-t border-slate-200/80 dark:border-slate-800/80">
+    <div class="max-w-2xl mx-auto grid grid-cols-4 pt-2 px-2">
+      <button onclick="switchTab('warehouse')" id="tab-warehouse" class="flex flex-col items-center justify-center py-1 text-iosBlue transition">
+        <i class="ph-fill ph-archive-box text-2xl"></i>
+        <span class="text-[10px] font-semibold mt-0.5">Magazyn</span>
+      </button>
+      <button onclick="switchTab('search')" id="tab-search" class="flex flex-col items-center justify-center py-1 text-slate-400 dark:text-slate-500 transition">
+        <i class="ph-bold ph-magnifying-glass text-2xl"></i>
+        <span class="text-[10px] font-semibold mt-0.5">Szukaj</span>
+      </button>
+      <button onclick="switchTab('scanner')" id="tab-scanner" class="flex flex-col items-center justify-center py-1 text-slate-400 dark:text-slate-500 transition">
+        <i class="ph-bold ph-qr-code text-2xl"></i>
+        <span class="text-[10px] font-semibold mt-0.5">Skanuj QR</span>
+      </button>
+      <button onclick="switchTab('stats')" id="tab-stats" class="flex flex-col items-center justify-center py-1 text-slate-400 dark:text-slate-500 transition">
+        <i class="ph-bold ph-chart-pie-slice text-2xl"></i>
+        <span class="text-[10px] font-semibold mt-0.5">Statystyki</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODALE ==================== -->
+
+  <!-- MODAL 1: DODAWANIE / EDYCJA LOKALIZACJI, REGAŁU LUB BOXA -->
+  <div id="modal-entity" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800" style="padding-bottom: calc(1.5rem + var(--sab));">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-entity-title" class="text-lg font-bold">Nowy element</h3>
+        <button onclick="closeModal('modal-entity')" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
+          <i class="ph-bold ph-x"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label id="modal-entity-name-label" class="block text-xs font-semibold text-slate-500 mb-1">Nazwa</label>
+          <input type="text" id="entity-name-input" placeholder="np. Piwnica, Regał A, Box #01..." class="w-full px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-base font-medium focus:outline-none focus:ring-2 focus:ring-iosBlue" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">Opis / Notatka (opcjonalnie)</label>
+          <input type="text" id="entity-desc-input" placeholder="np. Prawa ściana, górna półka..." class="w-full px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-iosBlue" />
+        </div>
+      </div>
+
+      <div class="flex gap-2 pt-2">
+        <button onclick="closeModal('modal-entity')" class="flex-1 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold text-sm">Anuluj</button>
+        <button onclick="saveEntity()" class="flex-1 py-3 rounded-xl bg-iosBlue text-white font-semibold text-sm shadow-md">Zapisz</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: DODAWANIE / EDYCJA PRZEDMIOTU (ITEMU) -->
+  <div id="modal-item" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 max-h-[92vh] overflow-y-auto" style="padding-bottom: calc(1.5rem + var(--sab));">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-item-title" class="text-lg font-bold">Dodaj przedmiot</h3>
+        <button onclick="closeModal('modal-item')" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
+          <i class="ph-bold ph-x"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3.5">
+        <!-- Zdjęcie przedmiotu (Aparat / Galeria + podgląd) -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1.5">Zdjęcie przedmiotu</label>
+          <div class="flex items-center gap-3">
+            <div id="item-photo-preview-box" class="w-20 h-20 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0">
+              <i class="ph ph-image text-2xl text-slate-400"></i>
+            </div>
+            <div class="flex-1 space-y-2">
+              <label class="w-full py-2.5 px-3 rounded-xl bg-blue-500/10 text-iosBlue font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition">
+                <i class="ph-bold ph-camera text-base"></i>
+                <span>Zrób zdjęcie / Wybierz z galerii</span>
+                <input type="file" id="item-photo-input" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)" />
+              </label>
+              <button type="button" id="btn-remove-photo" onclick="clearItemPhoto()" class="hidden w-full py-1.5 px-3 rounded-xl bg-rose-500/10 text-iosRed font-semibold text-xs">
+                Usuń zdjęcie
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Nazwa przedmiotu -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">Nazwa przedmiotu *</label>
+          <input type="text" id="item-name-input" placeholder="np. Router Wi-Fi, Wkrętarka Bosch..." class="w-full px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-base font-medium focus:outline-none focus:ring-2 focus:ring-iosBlue" />
+        </div>
+
+        <!-- Kategoria (lista + własna) -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">Kategoria</label>
+          <div class="flex gap-2">
+            <select id="item-category-select" onchange="handleCategorySelectChange()" class="flex-1 px-3 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-iosBlue">
+              <option value="Elektronika">Elektronika</option>
+              <option value="Narzędzia">Narzędzia</option>
+              <option value="Dom i Ogród">Dom i Ogród</option>
+              <option value="Odzież i Dodatki">Odzież i Dodatki</option>
+              <option value="Kolekcja / Hobby">Kolekcja / Hobby</option>
+              <option value="Sport">Sport</option>
+              <option value="Dokumenty">Dokumenty</option>
+              <option value="Inne">Inne</option>
+              <option value="__custom__">+ Wpisz własną...</option>
+            </select>
+          </div>
+          <input type="text" id="item-custom-category-input" placeholder="Wpisz nazwę nowej kategorii..." class="hidden mt-2 w-full px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-iosBlue" />
+        </div>
+
+        <!-- Ceny zakupu i sprzedaży -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Cena zakupu (zł)</label>
+            <input type="number" step="0.01" min="0" inputmode="decimal" id="item-buy-input" oninput="updateLiveProfitPreview()" placeholder="0.00" class="w-full px-3.5 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-iosBlue" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Cena sprzedaży (zł)</label>
+            <input type="number" step="0.01" min="0" inputmode="decimal" id="item-sell-input" oninput="updateLiveProfitPreview()" placeholder="0.00" class="w-full px-3.5 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-iosBlue" />
+          </div>
+        </div>
+
+        <!-- Podgląd zysku na żywo -->
+        <div class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-between text-xs font-semibold">
+          <span class="text-slate-500">Szacowany zysk:</span>
+          <span id="item-profit-preview" class="text-emerald-600 dark:text-emerald-400">0,00 zł</span>
+        </div>
+
+        <!-- Dodatkowa notatka -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">Stan / Notatka (opcjonalnie)</label>
+          <input type="text" id="item-note-input" placeholder="np. Nowy w pudełku, brak ładowarki..." class="w-full px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-iosBlue" />
+        </div>
+      </div>
+
+      <div class="flex gap-2 pt-2">
+        <button onclick="closeModal('modal-item')" class="flex-1 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold text-sm">Anuluj</button>
+        <button onclick="saveItem()" class="flex-1 py-3 rounded-xl bg-iosBlue text-white font-semibold text-sm shadow-md">Zapisz przedmiot</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: GENERATOR KODU QR I ETYKIETY DO DRUKU (LOKALIZACJA / REGAŁ / BOX) -->
+  <div id="modal-qr" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-qr-title" class="text-lg font-bold">Etykieta QR</h3>
+        <button onclick="closeModal('modal-qr')" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
+          <i class="ph-bold ph-x"></i>
+        </button>
+      </div>
+
+      <!-- Obszar etykiety (również do druku) -->
+      <div id="print-label-area" class="bg-white text-slate-900 border-2 border-slate-200 rounded-2xl p-5 flex flex-col items-center text-center space-y-2.5">
+        <span id="qr-label-badge" class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-extrabold uppercase tracking-wider">LOKALIZACJA</span>
+        <p id="qr-label-path" class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Domowy Magazyn</p>
+        <div id="qrcode-canvas-container" class="p-2 bg-white rounded-xl"></div>
+        <div class="w-full">
+          <h4 id="qr-label-box-name" class="text-lg font-extrabold text-slate-900">Piwnica</h4>
+          <p id="qr-label-stats" class="text-xs font-semibold text-slate-600 mt-0.5">0 regałów • 0 boxów • 0 szt.</p>
+          <p id="qr-label-code" class="text-[10px] font-mono text-slate-400 mt-1">ID: ---</p>
+        </div>
+      </div>
+
+      <p class="text-xs text-center text-slate-500 dark:text-slate-400">
+        Zeskanuj ten kod zwykłym aparatem iPhone'a lub skanerem w aplikacji, aby od razu otworzyć ten widok.
+      </p>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="downloadQrPng()" class="py-3 px-3 rounded-xl bg-iosBlue text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition">
+          <i class="ph-bold ph-download-simple text-base"></i>
+          <span>Pobierz etykietę PNG</span>
+        </button>
+        <button onclick="window.print()" class="py-3 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition">
+          <i class="ph-bold ph-printer text-base"></i>
+          <span>Drukuj etykietę</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: WSPÓLNA PRZESTRZEŃ, DIAGNOSTYKA POŁĄCZENIA I KOPIA ZAPASOWA JSON -->
+  <div id="modal-space" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 max-h-[92vh] overflow-y-auto" style="padding-bottom: calc(1.5rem + var(--sab));">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Synchronizacja i Kopia Zapasowa</h3>
+        <button onclick="closeModal('modal-space')" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
+          <i class="ph-bold ph-x"></i>
+        </button>
+      </div>
+
+      <!-- Karta diagnostyki połączenia z chmurą -->
+      <div id="diag-status-card" class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+            <i class="ph-bold ph-info text-base"></i>
+            <span id="diag-title">Status: Tryb lokalny</span>
+          </span>
+          <button onclick="retryCloudConnection()" class="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-[11px] font-semibold active:scale-95 transition">
+            Ponów chmurę
+          </button>
+        </div>
+        <p id="diag-detail" class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+          Sprawdzanie połączenia z bazą danych...
+        </p>
+      </div>
+
+      <!-- Wspólny kod magazynu w chmurze -->
+      <div class="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 space-y-2">
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Kod Magazynu (dla 2 osób)</label>
+        <div class="flex items-center gap-2">
+          <input type="text" id="space-code-input" class="flex-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold text-sm uppercase focus:outline-none focus:ring-2 focus:ring-iosBlue" />
+          <button onclick="copySpaceInviteLink()" class="px-3.5 py-2.5 rounded-xl bg-iosBlue text-white text-xs font-semibold shrink-0 active:scale-95 transition">
+            Kopiuj link
+          </button>
+        </div>
+        <div class="flex gap-2 pt-1">
+          <button onclick="generateNewSpaceCode()" class="flex-1 py-2 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+            Losuj kod
+          </button>
+          <button onclick="applySpaceCode()" class="flex-1 py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold shadow-sm">
+            Połącz z kodem
+          </button>
+        </div>
+      </div>
+
+      <!-- Eksport i Import pliku JSON (awaryjna synchronizacja np. przez AirDrop / WhatsApp) -->
+      <div class="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 space-y-2.5">
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Kopia zapasowa / Przenoszenie (JSON)</h4>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            Zapisz cały magazyn ze zdjęciami do pliku lub wczytaj kopię wysłaną z drugiego iPhone'a.
+          </p>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportBackupJson()" class="py-2.5 px-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition">
+            <i class="ph-bold ph-export text-base"></i>
+            <span>Eksportuj JSON</span>
+          </button>
+          <label class="py-2.5 px-3 rounded-xl bg-blue-500/15 text-iosBlue text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition">
+            <i class="ph-bold ph-download-simple text-base"></i>
+            <span>Importuj JSON</span>
+            <input type="file" id="import-json-input" accept=".json,application/json" class="hidden" onchange="importBackupJson(event)" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: INSTRUKCJA DODANIA DO EKRANU GŁÓWNEGO IPHONE (PWA) -->
+  <div id="modal-pwa-help" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800" style="padding-bottom: calc(1.5rem + var(--sab));">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Zainstaluj na iPhonie</h3>
+        <button onclick="closeModal('modal-pwa-help')" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
+          <i class="ph-bold ph-x"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-sm text-slate-600 dark:text-slate-300">
+        <div class="flex items-start gap-3 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800">
+          <span class="w-6 h-6 rounded-full bg-iosBlue text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+          <p>Otwórz tę stronę w przeglądarce <strong>Safari</strong> na iPhonie.</p>
+        </div>
+        <div class="flex items-start gap-3 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800">
+          <span class="w-6 h-6 rounded-full bg-iosBlue text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+          <p>Stuknij ikonę <strong>Udostępnij</strong> <i class="ph-bold ph-export text-iosBlue"></i> na dolnym pasku Safari.</p>
+        </div>
+        <div class="flex items-start gap-3 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800">
+          <span class="w-6 h-6 rounded-full bg-iosBlue text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
+          <p>Przewiń w dół i wybierz <strong>„Do ekranu początkowego”</strong>, a następnie kliknij <strong>Dodaj</strong>.</p>
+        </div>
+      </div>
+
+      <button onclick="closeModal('modal-pwa-help')" class="w-full py-3 rounded-xl bg-iosBlue text-white font-semibold text-sm">
+        Rozumiem
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL 6: POTWIERDZENIE USUNIĘCIA (zamiast confirm()) -->
+  <div id="modal-confirm" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-3xl p-5 text-center space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+      <div class="w-12 h-12 rounded-full bg-rose-500/10 text-iosRed flex items-center justify-center mx-auto">
+        <i class="ph-bold ph-trash text-2xl"></i>
+      </div>
+      <div>
+        <h3 id="confirm-title" class="text-base font-bold">Usunąć element?</h3>
+        <p id="confirm-message" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Tej operacji nie można cofnąć.</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="closeModal('modal-confirm')" class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">Anuluj</button>
+        <button id="btn-confirm-yes" class="flex-1 py-2.5 rounded-xl bg-iosRed text-white text-xs font-semibold">Usuń</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 7: PODGLĄD ZDJĘCIA NA PEŁNYM EKRANIE -->
+  <div id="modal-photo-zoom" onclick="closeModal('modal-photo-zoom')" class="hidden fixed inset-0 z-[70] bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+    <img id="zoomed-photo-img" src="" alt="Podgląd" class="max-w-full max-h-[85vh] rounded-2xl shadow-2xl object-contain" />
+  </div>
+
+  <!-- ==================== LOGIKA APLIKACJI + CHMURA + FALLBACK LOKALNY ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // --- 1. KONFIGURACJA DYNAMICZNEGO MANIFESTU PWA I IKONY iOS ---
+    function setupPwaAssets() {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 512, 512);
+        grad.addColorStop(0, '#007AFF');
+        grad.addColorStop(1, '#0284C7');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 512, 512);
+
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 28;
+        ctx.lineJoin = 'round';
+        ctx.strokeRect(126, 146, 260, 220);
+        ctx.beginPath();
+        ctx.moveTo(126, 210);
+        ctx.lineTo(386, 210);
+        ctx.moveTo(220, 275);
+        ctx.lineTo(292, 275);
+        ctx.stroke();
+
+        const iconUrl = canvas.toDataURL('image/png');
+        document.getElementById('apple-touch-icon').href = iconUrl;
+
+        const manifest = {
+          name: "Domowy Magazyn & QR",
+          short_name: "Magazyn",
+          start_url: window.location.href,
+          display: "standalone",
+          background_color: "#0f172a",
+          theme_color: "#007AFF",
+          icons: [{ src: iconUrl, sizes: "512x512", type: "image/png" }]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        document.getElementById('pwa-manifest').href = URL.createObjectURL(blob);
+      } catch (e) {
+        console.warn("Błąd generowania manifestu PWA:", e);
+      }
+    }
+    setupPwaAssets();
+
+    // --- 2. KONFIGURACJA FIREBASE I TRYBU LOKALNEGO ---
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'domowy-magazyn-pwa';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let unsubscribers = [];
+    let connectionTimeoutId = null;
+
+    // --- 3. STAN APLIKACJI ---
+    const state = {
+      spaceCode: 'NASZ-DOM',
+      connectionMode: 'connecting', // 'connecting' | 'cloud' | 'local'
+      diagnosticReason: 'Trwa nawiązywanie połączenia z serwerem...',
+      activeTab: 'warehouse', // 'warehouse' | 'search' | 'scanner' | 'stats'
+      selectedLocationId: null,
+      selectedRackId: null,
+      selectedBoxId: null,
+      selectedBoxCategory: 'all',
+
+      locations: [],
+      racks: [],
+      boxes: [],
+      items: [],
+
+      editingEntityType: null,
+      editingEntityId: null,
+      editingItemId: null,
+      currentItemPhotoBase64: '',
+      pendingDeepLink: null
+    };
+
+    // Pobieranie klucza pamięci urządzenia (IndexedDB / window.name jako fallback)
+    const IDB_NAME = 'DomowyMagazynDB';
+    const IDB_STORE = 'spaces';
+
+    function openLocalDb() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error('Brak IndexedDB w przeglądarce'));
+          return;
+        }
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const idb = e.target.result;
+          if (!idb.objectStoreNames.contains(IDB_STORE)) {
+            idb.createObjectStore(IDB_STORE, { keyPath: 'spaceCode' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveLocalSnapshot() {
+      try {
+        const idb = await openLocalDb();
+        const tx = idb.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put({
+          spaceCode: state.spaceCode,
+          locations: state.locations,
+          racks: state.racks,
+          boxes: state.boxes,
+          items: state.items,
+          savedAt: Date.now()
+        });
+      } catch (e) {
+        console.warn('Nie udało się zapisać kopii lokalnej w IndexedDB:', e);
+      }
+    }
+
+    async function loadLocalSnapshot() {
+      try {
+        const idb = await openLocalDb();
+        return await new Promise((resolve) => {
+          const tx = idb.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(state.spaceCode);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    // Aktualizacja wizualnego statusu połączenia na górnym pasku i w modalu diagnostycznym
+    function updateConnectionUI(mode, reasonText) {
+      state.connectionMode = mode;
+      state.diagnosticReason = reasonText;
+
+      const badge = document.getElementById('btn-space-badge');
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('space-code-label');
+      const diagCard = document.getElementById('diag-status-card');
+      const diagTitle = document.getElementById('diag-title');
+      const diagDetail = document.getElementById('diag-detail');
+
+      if (mode === 'cloud') {
+        badge.className = "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 active:scale-95 transition";
+        dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        label.textContent = state.spaceCode;
+
+        diagCard.className = "p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-2";
+        diagTitle.className = "text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5";
+        diagTitle.textContent = "Status: Połączono z chmurą (na żywo)";
+        diagDetail.textContent = reasonText;
+      } else if (mode === 'local') {
+        badge.className = "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-blue-500/10 text-iosBlue border border-blue-500/20 active:scale-95 transition";
+        dot.className = "w-2 h-2 rounded-full bg-iosBlue";
+        label.textContent = "Tryb lokalny";
+
+        diagCard.className = "p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 space-y-2";
+        diagTitle.className = "text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5";
+        diagTitle.textContent = "Status: Tryb lokalny (pamięć urządzenia)";
+        diagDetail.textContent = reasonText;
+      } else {
+        badge.className = "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 active:scale-95 transition";
+        dot.className = "w-2 h-2 rounded-full bg-amber-500 animate-pulse";
+        label.textContent = "Łączenie...";
+
+        diagTitle.textContent = "Status: Łączenie z chmurą...";
+        diagDetail.textContent = reasonText;
+      }
+    }
+
+    async function fallbackToLocalMode(reasonText) {
+      if (connectionTimeoutId) {
+        clearTimeout(connectionTimeoutId);
+        connectionTimeoutId = null;
+      }
+      updateConnectionUI('local', reasonText);
+
+      const cached = await loadLocalSnapshot();
+      if (cached) {
+        state.locations = cached.locations || [];
+        state.racks = cached.racks || [];
+        state.boxes = cached.boxes || [];
+        state.items = cached.items || [];
+      }
+      onDataUpdated();
+    }
+
+    // Odczyt parametrów URL (?space=... / ?magazyn=... oraz ?loc=... / ?rack=... / ?box=...)
+    function parseUrlParameters() {
+      const params = new URLSearchParams(window.location.search);
+      const urlSpace = params.get('space') || params.get('magazyn');
+      const urlLoc = params.get('loc');
+      const urlRack = params.get('rack');
+      const urlBox = params.get('box');
+
+      if (urlSpace) {
+        state.spaceCode = sanitizeSpaceCode(urlSpace);
+      } else {
+        const hashMatch = window.location.hash.match(/(?:space|magazyn)=([A-Za-z0-9_-]+)/);
+        if (hashMatch) state.spaceCode = sanitizeSpaceCode(hashMatch[1]);
+      }
+
+      if (urlBox) {
+        state.pendingDeepLink = { type: 'box', id: urlBox };
+      } else if (urlRack) {
+        state.pendingDeepLink = { type: 'rack', id: urlRack };
+      } else if (urlLoc) {
+        state.pendingDeepLink = { type: 'location', id: urlLoc };
+      } else {
+        const boxHash = window.location.hash.match(/box=([A-Za-z0-9_-]+)/);
+        const rackHash = window.location.hash.match(/rack=([A-Za-z0-9_-]+)/);
+        const locHash = window.location.hash.match(/loc=([A-Za-z0-9_-]+)/);
+        if (boxHash) state.pendingDeepLink = { type: 'box', id: boxHash[1] };
+        else if (rackHash) state.pendingDeepLink = { type: 'rack', id: rackHash[1] };
+        else if (locHash) state.pendingDeepLink = { type: 'location', id: locHash[1] };
+      }
+
+      document.getElementById('space-code-input').value = state.spaceCode;
+    }
+
+    function sanitizeSpaceCode(code) {
+      return (code || 'NASZ-DOM').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24) || 'NASZ-DOM';
+    }
+
+    // --- 4. POŁĄCZENIE Z FIRESTORE Z 4-SEKUNDOWYM TIMEOUTEM ---
+    async function initFirebaseAndSync() {
+      parseUrlParameters();
+
+      // Wczytaj od razu lokalne dane z pamięci, żeby interfejs był natychmiast gotowy
+      const initialCache = await loadLocalSnapshot();
+      if (initialCache) {
+        state.locations = initialCache.locations || [];
+        state.racks = initialCache.racks || [];
+        state.boxes = initialCache.boxes || [];
+        state.items = initialCache.items || [];
+        onDataUpdated();
+      }
+
+      if (!firebaseConfig) {
+        await fallbackToLocalMode("Brak konfiguracji serwera chmury w tym środowisku podglądu. Aplikacja działa w pełni sprawnie w pamięci urządzenia (możesz używać Eksportu/Importu JSON do wymiany danych).");
+        return;
+      }
+
+      updateConnectionUI('connecting', 'Autoryzacja i łączenie z bazą danych...');
+
+      // Bezpiecznik 4 sekundy: jeśli sieć, iframe lub zapora blokuje Firebase, przełączamy w Tryb lokalny
+      if (connectionTimeoutId) clearTimeout(connectionTimeoutId);
+      connectionTimeoutId = setTimeout(() => {
+        if (state.connectionMode === 'connecting') {
+          fallbackToLocalMode("Przekroczono czas oczekiwania na chmurę (4s) — prawdopodobnie przeglądarka lub podgląd blokuje połączenie zewnętrzne. Przełączono automatycznie w Tryb lokalny.");
+        }
+      }, 4000);
+
+      try {
+        if (!db) {
+          const app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+        }
+
+        if (!auth.currentUser) {
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+        }
+
+        currentUser = auth.currentUser;
+        if (currentUser) {
+          subscribeToSpaceData();
+        } else {
+          await fallbackToLocalMode("Nie udało się uzyskać sesji użytkownika w chmurze. Aplikacja działa w Trybie lokalnym.");
+        }
+      } catch (err) {
+        console.error("Błąd inicjalizacji Firebase:", err);
+        await fallbackToLocalMode(`Chmura niedostępna (${err.code || err.message || 'błąd sieci'}). Działasz bezpiecznie w Trybie lokalnym.`);
+      }
+    }
+
+    window.retryCloudConnection = function() {
+      showToast("Ponawiam próbę połączenia z chmurą...", "info");
+      initFirebaseAndSync();
+    };
+
+    function getPublicCollection(colName) {
+      return collection(db, 'artifacts', appId, 'public', 'data', colName);
+    }
+
+    function getPublicDoc(colName, docId) {
+      return doc(db, 'artifacts', appId, 'public', 'data', colName, docId);
+    }
+
+    function subscribeToSpaceData() {
+      if (!currentUser || !db) return;
+
+      unsubscribers.forEach(unsub => unsub());
+      unsubscribers = [];
+
+      const collections = [
+        { name: 'inv_locations', key: 'locations' },
+        { name: 'inv_racks', key: 'racks' },
+        { name: 'inv_boxes', key: 'boxes' },
+        { name: 'inv_items', key: 'items' }
+      ];
+
+      let syncedCollectionsCount = 0;
+
+      collections.forEach(({ name, key }) => {
+        const unsub = onSnapshot(
+          getPublicCollection(name),
+          (snapshot) => {
+            if (connectionTimeoutId) {
+              clearTimeout(connectionTimeoutId);
+              connectionTimeoutId = null;
+            }
+            syncedCollectionsCount++;
+            if (state.connectionMode !== 'cloud') {
+              updateConnectionUI('cloud', `Synchronizacja na żywo aktywna dla kodu: ${state.spaceCode}. Zmiany są widoczne na obu telefonach.`);
+            }
+
+            const allDocs = [];
+            snapshot.forEach(d => {
+              allDocs.push({ id: d.id, ...d.data() });
+            });
+            state[key] = allDocs.filter(doc => doc.spaceCode === state.spaceCode);
+            saveLocalSnapshot();
+            onDataUpdated();
+          },
+          (error) => {
+            console.error(`Błąd synchronizacji (${name}):`, error);
+            fallbackToLocalMode(`Brak uprawnień lub błąd odczytu z chmury (${error.code || 'permission-denied'}). Przełączono w Tryb lokalny.`);
+          }
+        );
+        unsubscribers.push(unsub);
+      });
+    }
+
+    function onDataUpdated() {
+      if (state.pendingDeepLink) {
+        const { type, id } = state.pendingDeepLink;
+        if (type === 'box' && state.boxes.length > 0) {
+          const target = state.boxes.find(b => b.id === id);
+          if (target) {
+            state.pendingDeepLink = null;
+            openBoxDirectly(target.id);
+            showToast(`Otwarto box z QR: ${target.name}`, "success");
+            return;
+          }
+        } else if (type === 'rack' && state.racks.length > 0) {
+          const target = state.racks.find(r => r.id === id);
+          if (target) {
+            state.pendingDeepLink = null;
+            openRackDirectly(target.id);
+            showToast(`Otwarto regał z QR: ${target.name}`, "success");
+            return;
+          }
+        } else if (type === 'location' && state.locations.length > 0) {
+          const target = state.locations.find(l => l.id === id);
+          if (target) {
+            state.pendingDeepLink = null;
+            openLocationDirectly(target.id);
+            showToast(`Otwarto lokalizację z QR: ${target.name}`, "success");
+            return;
+          }
+        }
+      }
+
+      updateDropdowns();
+      renderCurrentView();
+      if (state.activeTab === 'search') renderGlobalSearch();
+      if (state.activeTab === 'stats') renderStats();
+    }
+
+    // --- 5. NAWIGACJA I WIDOKI ---
+    window.switchTab = function(tabName) {
+      if (state.activeTab === 'scanner' && tabName !== 'scanner') {
+        stopQrScanner();
+      }
+      state.activeTab = tabName;
+
+      ['warehouse', 'search', 'scanner', 'stats'].forEach(t => {
+        const btn = document.getElementById(`tab-${t}`);
+        const view = document.getElementById(`view-${t}`);
+        if (t === tabName) {
+          btn.classList.remove('text-slate-400', 'dark:text-slate-500');
+          btn.classList.add('text-iosBlue');
+          view.classList.remove('hidden');
+        } else {
+          btn.classList.add('text-slate-400', 'dark:text-slate-500');
+          btn.classList.remove('text-iosBlue');
+          view.classList.add('hidden');
+        }
+      });
+
+      if (tabName === 'warehouse') {
+        renderCurrentView();
+      } else if (tabName === 'search') {
+        document.getElementById('btn-back').classList.add('hidden');
+        document.getElementById('header-subtitle').textContent = 'Wyszukiwarka';
+        document.getElementById('header-title').textContent = 'Znajdź przedmiot';
+        renderGlobalSearch();
+      } else if (tabName === 'scanner') {
+        document.getElementById('btn-back').classList.add('hidden');
+        document.getElementById('header-subtitle').textContent = 'Aparat';
+        document.getElementById('header-title').textContent = 'Skaner kodów QR';
+        updateDropdowns();
+      } else if (tabName === 'stats') {
+        document.getElementById('btn-back').classList.add('hidden');
+        document.getElementById('header-subtitle').textContent = 'Podsumowanie';
+        document.getElementById('header-title').textContent = 'Wartość i Zysk';
+        renderStats();
+      }
+    };
+
+    window.goBack = function() {
+      if (state.selectedBoxId) {
+        state.selectedBoxId = null;
+        state.selectedBoxCategory = 'all';
+      } else if (state.selectedRackId) {
+        state.selectedRackId = null;
+      } else if (state.selectedLocationId) {
+        state.selectedLocationId = null;
+      }
+      renderCurrentView();
+    };
+
+    window.selectLocation = function(locId) {
+      state.selectedLocationId = locId;
+      state.selectedRackId = null;
+      state.selectedBoxId = null;
+      renderCurrentView();
+    };
+
+    window.selectRack = function(rackId) {
+      state.selectedRackId = rackId;
+      state.selectedBoxId = null;
+      renderCurrentView();
+    };
+
+    window.selectBox = function(boxId) {
+      state.selectedBoxId = boxId;
+      state.selectedBoxCategory = 'all';
+      document.getElementById('box-search-input').value = '';
+      renderCurrentView();
+    };
+
+    window.openBoxDirectly = function(boxId) {
+      const box = state.boxes.find(b => b.id === boxId);
+      if (!box) {
+        showToast("Nie znaleziono takiego boxa w tym magazynie.", "error");
+        return;
+      }
+      const rack = state.racks.find(r => r.id === box.rackId);
+      state.selectedLocationId = rack ? rack.locationId : null;
+      state.selectedRackId = box.rackId;
+      state.selectedBoxId = box.id;
+      state.selectedBoxCategory = 'all';
+      switchTab('warehouse');
+    };
+
+    window.openRackDirectly = function(rackId) {
+      const rack = state.racks.find(r => r.id === rackId);
+      if (!rack) {
+        showToast("Nie znaleziono takiego regału w tym magazynie.", "error");
+        return;
+      }
+      state.selectedLocationId = rack.locationId;
+      state.selectedRackId = rack.id;
+      state.selectedBoxId = null;
+      state.selectedBoxCategory = 'all';
+      switchTab('warehouse');
+    };
+
+    window.openLocationDirectly = function(locId) {
+      const loc = state.locations.find(l => l.id === locId);
+      if (!loc) {
+        showToast("Nie znaleziono takiej lokalizacji w tym magazynie.", "error");
+        return;
+      }
+      state.selectedLocationId = loc.id;
+      state.selectedRackId = null;
+      state.selectedBoxId = null;
+      state.selectedBoxCategory = 'all';
+      switchTab('warehouse');
+    };
+
+    window.jumpToSelectedTarget = function(encodedTarget) {
+      if (!encodedTarget) return;
+      stopQrScanner();
+      const [type, id] = encodedTarget.split(':');
+      if (type === 'location') openLocationDirectly(id);
+      else if (type === 'rack') openRackDirectly(id);
+      else if (type === 'box') openBoxDirectly(id);
+    };
+
+    // --- 6. RENDEROWANIE WIDOKU MAGAZYNU ---
+    window.renderCurrentView = function() {
+      if (state.activeTab !== 'warehouse') return;
+
+      const btnBack = document.getElementById('btn-back');
+      const headerSubtitle = document.getElementById('header-subtitle');
+      const headerTitle = document.getElementById('header-title');
+      const breadcrumbsEl = document.getElementById('breadcrumbs');
+      const contextBanner = document.getElementById('context-banner');
+      const boxControls = document.getElementById('box-controls');
+      const listEl = document.getElementById('warehouse-list');
+      const addLabel = document.getElementById('btn-primary-add-label');
+
+      // POZIOM 4: ZAWARTOŚĆ WYBRANEGO BOXA (PRZEDMIOTY)
+      if (state.selectedBoxId) {
+        const box = state.boxes.find(b => b.id === state.selectedBoxId);
+        if (!box) { state.selectedBoxId = null; renderCurrentView(); return; }
+        const rack = state.racks.find(r => r.id === box.rackId);
+        const loc = rack ? state.locations.find(l => l.id === rack.locationId) : null;
+
+        btnBack.classList.remove('hidden');
+        headerSubtitle.textContent = `${loc ? loc.name : ''} › ${rack ? rack.name : ''}`;
+        headerTitle.textContent = box.name;
+        addLabel.textContent = 'Dodaj przedmiot do boxa';
+
+        breadcrumbsEl.classList.remove('hidden');
+        breadcrumbsEl.innerHTML = `
+          <button onclick="selectLocation(null)" class="hover:text-iosBlue">Magazyn</button>
+          <span>/</span>
+          ${loc ? `<button onclick="selectLocation('${loc.id}')" class="hover:text-iosBlue">${escapeHtml(loc.name)}</button><span>/</span>` : ''}
+          ${rack ? `<button onclick="selectRack('${rack.id}')" class="hover:text-iosBlue">${escapeHtml(rack.name)}</button><span>/</span>` : ''}
+          <span class="text-slate-900 dark:text-white font-semibold">${escapeHtml(box.name)}</span>
+        `;
+
+        const boxItems = state.items.filter(i => i.boxId === box.id);
+        const totalBuy = boxItems.reduce((sum, i) => sum + (Number(i.buyPrice) || 0), 0);
+        const totalSell = boxItems.reduce((sum, i) => sum + (Number(i.sellPrice) || 0), 0);
+        const totalProfit = totalSell - totalBuy;
+
+        contextBanner.classList.remove('hidden');
+        contextBanner.innerHTML = `
+          <div class="flex items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md bg-blue-500/10 text-iosBlue text-xs font-bold">${boxItems.length} szt.</span>
+                <span class="text-xs text-slate-500">Zysk: <strong class="${totalProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-iosRed'}">${totalProfit >= 0 ? '+' : ''}${formatPLN(totalProfit)}</strong></span>
+              </div>
+              <p class="text-xs text-slate-500">Zakup: <strong>${formatPLN(totalBuy)}</strong> • Sprzedaż: <strong class="text-slate-900 dark:text-white">${formatPLN(totalSell)}</strong></p>
+              ${box.description ? `<p class="text-xs text-slate-400 italic">${escapeHtml(box.description)}</p>` : ''}
+            </div>
+            <button onclick="openQrModal('box', '${box.id}')" class="shrink-0 px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-xs flex items-center gap-1.5 shadow-sm active:scale-95 transition">
+              <i class="ph-bold ph-qr-code text-lg"></i>
+              <span>Kod QR</span>
+            </button>
+          </div>
+        `;
+
+        boxControls.classList.remove('hidden');
+        renderBoxCategoryPills(boxItems);
+
+        const filteredItems = filterAndSortItems(boxItems);
+        if (filteredItems.length === 0) {
+          listEl.innerHTML = renderEmptyState(
+            boxItems.length === 0 ? 'Ten box jest pusty' : 'Brak pasujących przedmiotów',
+            boxItems.length === 0 ? 'Kliknij przycisk poniżej, aby dodać pierwszy przedmiot ze zdjęciem i cenami.' : 'Zmień filtry lub wyczyść wyszukiwanie.'
+          );
+        } else {
+          listEl.innerHTML = filteredItems.map(item => renderItemCard(item, false)).join('');
+        }
+        return;
+      }
+
+      boxControls.classList.add('hidden');
+
+      // POZIOM 3: BOXY NA WYBRANYM REGALE
+      if (state.selectedRackId) {
+        const rack = state.racks.find(r => r.id === state.selectedRackId);
+        if (!rack) { state.selectedRackId = null; renderCurrentView(); return; }
+        const loc = state.locations.find(l => l.id === rack.locationId);
+
+        btnBack.classList.remove('hidden');
+        headerSubtitle.textContent = loc ? loc.name : 'Regał';
+        headerTitle.textContent = rack.name;
+        addLabel.textContent = 'Dodaj nowy Box na regał';
+
+        breadcrumbsEl.classList.remove('hidden');
+        breadcrumbsEl.innerHTML = `
+          <button onclick="selectLocation(null)" class="hover:text-iosBlue">Magazyn</button>
+          <span>/</span>
+          ${loc ? `<button onclick="selectLocation('${loc.id}')" class="hover:text-iosBlue">${escapeHtml(loc.name)}</button><span>/</span>` : ''}
+          <span class="text-slate-900 dark:text-white font-semibold">${escapeHtml(rack.name)}</span>
+        `;
+
+        const rackBoxes = state.boxes.filter(b => b.rackId === rack.id).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+        const rackBoxIds = new Set(rackBoxes.map(b => b.id));
+        const rackItems = state.items.filter(i => rackBoxIds.has(i.boxId));
+        const rackSell = rackItems.reduce((s, i) => s + (Number(i.sellPrice) || 0), 0);
+
+        contextBanner.classList.remove('hidden');
+        contextBanner.innerHTML = `
+          <div class="flex items-center justify-between gap-3 text-xs">
+            <div>
+              <span class="text-slate-500 block">${rack.description ? escapeHtml(rack.description) : 'Pojemniki na tym regale'}</span>
+              <span class="font-bold text-iosBlue mt-0.5 inline-block">${rackBoxes.length} boxów • ${formatPLN(rackSell)}</span>
+            </div>
+            <button onclick="openQrModal('rack', '${rack.id}')" class="shrink-0 px-3 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-xs flex items-center gap-1.5 shadow-sm active:scale-95 transition">
+              <i class="ph-bold ph-qr-code text-base"></i>
+              <span>Kod QR</span>
+            </button>
+          </div>
+        `;
+
+        if (rackBoxes.length === 0) {
+          listEl.innerHTML = renderEmptyState('Brak boxów na tym regale', 'Utwórz pierwszy pojemnik (np. Box #01), aby wkładać do niego przedmioty i wygenerować kod QR.');
+        } else {
+          listEl.innerHTML = rackBoxes.map(box => {
+            const itemsInBox = state.items.filter(i => i.boxId === box.id);
+            const valSell = itemsInBox.reduce((s, i) => s + (Number(i.sellPrice) || 0), 0);
+            return `
+              <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3 active:scale-[0.99] transition">
+                <div onclick="selectBox('${box.id}')" class="flex items-center gap-3.5 flex-1 min-w-0 cursor-pointer">
+                  <div class="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <i class="ph-fill ph-package text-2xl"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <h3 class="font-bold text-base truncate">${escapeHtml(box.name)}</h3>
+                    <p class="text-xs text-slate-500 truncate">${itemsInBox.length} szt. • Wartość: <span class="font-semibold text-slate-700 dark:text-slate-300">${formatPLN(valSell)}</span></p>
+                    ${box.description ? `<p class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(box.description)}</p>` : ''}
+                  </div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button onclick="openQrModal('box', '${box.id}')" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-90 transition" title="Kod QR Boxa">
+                    <i class="ph-bold ph-qr-code text-lg"></i>
+                  </button>
+                  <button onclick="openEntityModal('box', '${box.id}')" class="p-2.5 rounded-xl text-slate-400 hover:text-iosBlue" title="Edytuj">
+                    <i class="ph-bold ph-pencil-simple text-lg"></i>
+                  </button>
+                  <button onclick="confirmDeleteEntity('box', '${box.id}', '${escapeAttr(box.name)}')" class="p-2.5 rounded-xl text-slate-400 hover:text-iosRed" title="Usuń">
+                    <i class="ph-bold ph-trash text-lg"></i>
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+        return;
+      }
+
+      // POZIOM 2: REGAŁY W WYBRANEJ LOKALIZACJI
+      if (state.selectedLocationId) {
+        const loc = state.locations.find(l => l.id === state.selectedLocationId);
+        if (!loc) { state.selectedLocationId = null; renderCurrentView(); return; }
+
+        btnBack.classList.remove('hidden');
+        headerSubtitle.textContent = 'Lokalizacja';
+        headerTitle.textContent = loc.name;
+        addLabel.textContent = 'Dodaj regał w tej lokalizacji';
+
+        breadcrumbsEl.classList.remove('hidden');
+        breadcrumbsEl.innerHTML = `
+          <button onclick="selectLocation(null)" class="hover:text-iosBlue">Magazyn</button>
+          <span>/</span>
+          <span class="text-slate-900 dark:text-white font-semibold">${escapeHtml(loc.name)}</span>
+        `;
+
+        const locRacks = state.racks.filter(r => r.locationId === loc.id).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+        const locRackIds = new Set(locRacks.map(r => r.id));
+        const locBoxes = state.boxes.filter(b => locRackIds.has(b.rackId));
+        const locBoxIds = new Set(locBoxes.map(b => b.id));
+        const locItems = state.items.filter(i => locBoxIds.has(i.boxId));
+
+        contextBanner.classList.remove('hidden');
+        contextBanner.innerHTML = `
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                <span class="px-2 py-0.5 rounded-md bg-blue-500/10 text-iosBlue">${locRacks.length} regałów</span>
+                <span class="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400">${locBoxes.length} boxów</span>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">${locItems.length} szt.</span>
+              </div>
+              ${loc.description ? `<p class="text-xs text-slate-500 mt-1.5 truncate">${escapeHtml(loc.description)}</p>` : ''}
+            </div>
+            <button onclick="openQrModal('location', '${loc.id}')" class="shrink-0 px-3 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-xs flex items-center gap-1.5 shadow-sm active:scale-95 transition">
+              <i class="ph-bold ph-qr-code text-base"></i>
+              <span>Kod QR</span>
+            </button>
+          </div>
+        `;
+
+        if (locRacks.length === 0) {
+          listEl.innerHTML = renderEmptyState('Brak regałów w tej lokalizacji', 'Dodaj pierwszy regał (np. Regał A, Szafa prawa), aby ustawiać na nim boxy.');
+        } else {
+          listEl.innerHTML = locRacks.map(rack => {
+            const boxesCount = state.boxes.filter(b => b.rackId === rack.id).length;
+            return `
+              <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3 active:scale-[0.99] transition">
+                <div onclick="selectRack('${rack.id}')" class="flex items-center gap-3.5 flex-1 min-w-0 cursor-pointer">
+                  <div class="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <i class="ph-fill ph-rows text-2xl"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <h3 class="font-bold text-base truncate">${escapeHtml(rack.name)}</h3>
+                    <p class="text-xs text-slate-500">${boxesCount} ${pluralizeBoxes(boxesCount)}</p>
+                    ${rack.description ? `<p class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(rack.description)}</p>` : ''}
+                  </div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button onclick="openQrModal('rack', '${rack.id}')" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-90 transition" title="Kod QR Regału">
+                    <i class="ph-bold ph-qr-code text-lg"></i>
+                  </button>
+                  <button onclick="openEntityModal('rack', '${rack.id}')" class="p-2.5 rounded-xl text-slate-400 hover:text-iosBlue" title="Edytuj">
+                    <i class="ph-bold ph-pencil-simple text-lg"></i>
+                  </button>
+                  <button onclick="confirmDeleteEntity('rack', '${rack.id}', '${escapeAttr(rack.name)}')" class="p-2.5 rounded-xl text-slate-400 hover:text-iosRed" title="Usuń">
+                    <i class="ph-bold ph-trash text-lg"></i>
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+        return;
+      }
+
+      // POZIOM 1: GŁÓWNE LOKALIZACJE (np. Piwnica, Garaż, Strych)
+      btnBack.classList.add('hidden');
+      breadcrumbsEl.classList.add('hidden');
+      contextBanner.classList.add('hidden');
+      headerSubtitle.textContent = 'Domowy Magazyn';
+      headerTitle.textContent = 'Lokalizacje';
+      addLabel.textContent = 'Dodaj lokalizację';
+
+      const sortedLocs = [...state.locations].sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+      if (sortedLocs.length === 0) {
+        listEl.innerHTML = renderEmptyState(
+          'Zacznij od utworzenia lokalizacji',
+          'Dodaj miejsca takie jak Piwnica, Garaż czy Garderoba. Następnie utwórz regały, boxy i dodaj przedmioty.'
+        );
+      } else {
+        listEl.innerHTML = sortedLocs.map(loc => {
+          const racksInLoc = state.racks.filter(r => r.locationId === loc.id);
+          const rackIds = new Set(racksInLoc.map(r => r.id));
+          const boxesInLoc = state.boxes.filter(b => rackIds.has(b.rackId));
+          const boxIds = new Set(boxesInLoc.map(b => b.id));
+          const itemsCount = state.items.filter(i => boxIds.has(i.boxId)).length;
+          return `
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3 active:scale-[0.99] transition">
+              <div onclick="selectLocation('${loc.id}')" class="flex items-center gap-3.5 flex-1 min-w-0 cursor-pointer">
+                <div class="w-12 h-12 rounded-2xl bg-blue-500/10 text-iosBlue flex items-center justify-center shrink-0">
+                  <i class="ph-fill ph-house-line text-2xl"></i>
+                </div>
+                <div class="min-w-0">
+                  <h3 class="font-bold text-base truncate">${escapeHtml(loc.name)}</h3>
+                  <p class="text-xs text-slate-500">${racksInLoc.length} regałów • ${boxesInLoc.length} boxów • ${itemsCount} szt.</p>
+                  ${loc.description ? `<p class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(loc.description)}</p>` : ''}
+                </div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button onclick="openQrModal('location', '${loc.id}')" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-90 transition" title="Kod QR Lokalizacji">
+                  <i class="ph-bold ph-qr-code text-lg"></i>
+                </button>
+                <button onclick="openEntityModal('location', '${loc.id}')" class="p-2.5 rounded-xl text-slate-400 hover:text-iosBlue" title="Edytuj">
+                  <i class="ph-bold ph-pencil-simple text-lg"></i>
+                </button>
+                <button onclick="confirmDeleteEntity('location', '${loc.id}', '${escapeAttr(loc.name)}')" class="p-2.5 rounded-xl text-slate-400 hover:text-iosRed" title="Usuń">
+                  <i class="ph-bold ph-trash text-lg"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    };
+
+    function renderBoxCategoryPills(boxItems) {
+      const container = document.getElementById('box-category-pills');
+      const categories = ['all', ...new Set(boxItems.map(i => i.category || 'Inne'))];
+      container.innerHTML = categories.map(cat => {
+        const active = state.selectedBoxCategory === cat;
+        const label = cat === 'all' ? 'Wszystkie' : cat;
+        return `
+          <button onclick="setBoxCategoryFilter('${escapeAttr(cat)}')" class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition ${active ? 'bg-iosBlue text-white' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'}">
+            ${escapeHtml(label)}
+          </button>
+        `;
+      }).join('');
+    }
+
+    window.setBoxCategoryFilter = function(cat) {
+      state.selectedBoxCategory = cat;
+      renderCurrentView();
+    };
+
+    function filterAndSortItems(items) {
+      const query = (document.getElementById('box-search-input').value || '').toLowerCase().trim();
+      const sortBy = document.getElementById('box-sort-select').value;
+
+      let filtered = items.filter(item => {
+        const matchesCat = state.selectedBoxCategory === 'all' || (item.category || 'Inne') === state.selectedBoxCategory;
+        const matchesQuery = !query ||
+          (item.name || '').toLowerCase().includes(query) ||
+          (item.category || '').toLowerCase().includes(query) ||
+          (item.note || '').toLowerCase().includes(query);
+        return matchesCat && matchesQuery;
+      });
+
+      return sortItemsArray(filtered, sortBy);
+    }
+
+    function sortItemsArray(arr, sortBy) {
+      return [...arr].sort((a, b) => {
+        const buyA = Number(a.buyPrice) || 0;
+        const buyB = Number(b.buyPrice) || 0;
+        const sellA = Number(a.sellPrice) || 0;
+        const sellB = Number(b.sellPrice) || 0;
+        const profA = sellA - buyA;
+        const profB = sellB - buyB;
+
+        switch (sortBy) {
+          case 'name_asc': return (a.name || '').localeCompare(b.name || '', 'pl');
+          case 'name_desc': return (b.name || '').localeCompare(a.name || '', 'pl');
+          case 'cat_asc': return (a.category || '').localeCompare(b.category || '', 'pl');
+          case 'sell_desc': return sellB - sellA;
+          case 'sell_asc': return sellA - sellB;
+          case 'buy_desc': return buyB - buyA;
+          case 'buy_asc': return buyA - buyB;
+          case 'profit_desc': return profB - profA;
+          case 'newest':
+          default:
+            return (b.createdAt || 0) - (a.createdAt || 0);
+        }
+      });
+    }
+
+    function renderItemCard(item, showLocationPath = false) {
+      const buy = Number(item.buyPrice) || 0;
+      const sell = Number(item.sellPrice) || 0;
+      const profit = sell - buy;
+
+      let pathHtml = '';
+      if (showLocationPath) {
+        const box = state.boxes.find(b => b.id === item.boxId);
+        const rack = box ? state.racks.find(r => r.id === box.rackId) : null;
+        const loc = rack ? state.locations.find(l => l.id === rack.locationId) : null;
+        pathHtml = `
+          <button onclick="openBoxDirectly('${item.boxId}')" class="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-iosBlue hover:underline">
+            <i class="ph-bold ph-map-pin"></i>
+            <span>${loc ? escapeHtml(loc.name) : '?'} › ${rack ? escapeHtml(rack.name) : '?'} › ${box ? escapeHtml(box.name) : '?'}</span>
+          </button>
+        `;
+      }
+
+      return `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex gap-3.5">
+          <div onclick="${item.photo ? `zoomPhoto('${item.photo}')` : ''}" class="w-20 h-20 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0 ${item.photo ? 'cursor-zoom-in' : ''}">
+            ${item.photo
+              ? `<img src="${item.photo}" alt="${escapeAttr(item.name)}" class="w-full h-full object-cover" />`
+              : `<i class="ph ph-cube text-2xl text-slate-400"></i>`
+            }
+          </div>
+
+          <div class="flex-1 min-w-0">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <span class="inline-block px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  ${escapeHtml(item.category || 'Inne')}
+                </span>
+                <h4 class="font-bold text-sm text-slate-900 dark:text-white leading-snug break-words">${escapeHtml(item.name)}</h4>
+              </div>
+              <div class="flex items-center gap-0.5 shrink-0 -mr-1 -mt-1">
+                <button onclick="openItemModal('${item.id}')" class="p-2 rounded-lg text-slate-400 hover:text-iosBlue">
+                  <i class="ph-bold ph-pencil-simple text-base"></i>
+                </button>
+                <button onclick="confirmDeleteItem('${item.id}', '${escapeAttr(item.name)}')" class="p-2 rounded-lg text-slate-400 hover:text-iosRed">
+                  <i class="ph-bold ph-trash text-base"></i>
+                </button>
+              </div>
+            </div>
+
+            ${item.note ? `<p class="text-xs text-slate-500 mt-0.5 line-clamp-1">${escapeHtml(item.note)}</p>` : ''}
+
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs">
+              <span class="text-slate-500">Zakup: <strong class="text-slate-700 dark:text-slate-300">${formatPLN(buy)}</strong></span>
+              <span class="text-slate-500">Sprzedaż: <strong class="text-iosBlue">${formatPLN(sell)}</strong></span>
+              <span class="font-bold ${profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-iosRed'}">
+                (${profit >= 0 ? '+' : ''}${formatPLN(profit)})
+              </span>
+            </div>
+
+            ${pathHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    // --- 7. DODAWANIE / EDYCJA LOKALIZACJI, REGAŁU I BOXA (CHMURA + TRYB LOKALNY) ---
+    window.handlePrimaryAdd = function() {
+      if (state.selectedBoxId) {
+        openItemModal(null);
+      } else if (state.selectedRackId) {
+        openEntityModal('box', null);
+      } else if (state.selectedLocationId) {
+        openEntityModal('rack', null);
+      } else {
+        openEntityModal('location', null);
+      }
+    };
+
+    window.openEntityModal = function(type, id) {
+      state.editingEntityType = type;
+      state.editingEntityId = id;
+
+      const titleMap = {
+        location: id ? 'Edytuj lokalizację' : 'Nowa lokalizacja',
+        rack: id ? 'Edytuj regał' : 'Nowy regał',
+        box: id ? 'Edytuj Box' : 'Nowy Box'
+      };
+      const placeholderMap = {
+        location: 'np. Piwnica, Garaż, Strych...',
+        rack: 'np. Regał A, Regał metalowy...',
+        box: 'np. Box #01 - Elektronika, Pudełko 4...'
+      };
+
+      document.getElementById('modal-entity-title').textContent = titleMap[type];
+      const nameInput = document.getElementById('entity-name-input');
+      const descInput = document.getElementById('entity-desc-input');
+      nameInput.placeholder = placeholderMap[type];
+
+      if (id) {
+        const list = type === 'location' ? state.locations : type === 'rack' ? state.racks : state.boxes;
+        const existing = list.find(e => e.id === id);
+        nameInput.value = existing ? existing.name : '';
+        descInput.value = existing ? (existing.description || '') : '';
+      } else {
+        nameInput.value = '';
+        descInput.value = '';
+      }
+
+      openModal('modal-entity');
+      setTimeout(() => nameInput.focus(), 100);
+    };
+
+    window.saveEntity = async function() {
+      const name = document.getElementById('entity-name-input').value.trim();
+      const description = document.getElementById('entity-desc-input').value.trim();
+
+      if (!name) {
+        showToast("Wpisz nazwę.", "error");
+        return;
+      }
+
+      const type = state.editingEntityType;
+      const stateKey = type === 'location' ? 'locations' : type === 'rack' ? 'racks' : 'boxes';
+      const colName = type === 'location' ? 'inv_locations' : type === 'rack' ? 'inv_racks' : 'inv_boxes';
+      const id = state.editingEntityId || generateId(type.slice(0, 3));
+
+      const payload = {
+        spaceCode: state.spaceCode,
+        name,
+        description,
+        updatedAt: Date.now()
+      };
+
+      if (!state.editingEntityId) {
+        payload.createdAt = Date.now();
+        if (type === 'rack') payload.locationId = state.selectedLocationId;
+        if (type === 'box') payload.rackId = state.selectedRackId;
+      }
+
+      closeModal('modal-entity');
+
+      // Optymistyczna aktualizacja stanu w pamięci + zapis lokalny
+      if (state.editingEntityId) {
+        state[stateKey] = state[stateKey].map(el => el.id === id ? { ...el, ...payload } : el);
+      } else {
+        state[stateKey].push({ id, ...payload });
+      }
+      await saveLocalSnapshot();
+      onDataUpdated();
+
+      if (state.connectionMode === 'cloud' && db && currentUser) {
+        try {
+          if (state.editingEntityId) {
+            await updateDoc(getPublicDoc(colName, id), payload);
+          } else {
+            await setDoc(getPublicDoc(colName, id), payload);
+          }
+          showToast("Zapisano i zsynchronizowano.", "success");
+        } catch (err) {
+          console.error("Błąd zapisu w chmurze:", err);
+          showToast("Zapisano lokalnie (błąd chmury).", "info");
+        }
+      } else {
+        showToast("Zapisano w pamięci urządzenia.", "success");
+      }
+    };
+
+    // --- 8. DODAWANIE / EDYCJA PRZEDMIOTU + KOMPRESJA ZDJĘCIA ---
+    window.openItemModal = function(itemId) {
+      state.editingItemId = itemId;
+      const titleEl = document.getElementById('modal-item-title');
+      const nameInput = document.getElementById('item-name-input');
+      const catSelect = document.getElementById('item-category-select');
+      const customCatInput = document.getElementById('item-custom-category-input');
+      const buyInput = document.getElementById('item-buy-input');
+      const sellInput = document.getElementById('item-sell-input');
+      const noteInput = document.getElementById('item-note-input');
+
+      const baseCats = ['Elektronika', 'Narzędzia', 'Dom i Ogród', 'Odzież i Dodatki', 'Kolekcja / Hobby', 'Sport', 'Dokumenty', 'Inne'];
+      const usedCats = [...new Set(state.items.map(i => i.category).filter(Boolean))];
+      const allCats = [...new Set([...baseCats, ...usedCats])];
+
+      catSelect.innerHTML = allCats.map(c => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join('') +
+        `<option value="__custom__">+ Wpisz własną...</option>`;
+
+      if (itemId) {
+        const item = state.items.find(i => i.id === itemId);
+        titleEl.textContent = 'Edytuj przedmiot';
+        nameInput.value = item.name || '';
+        catSelect.value = allCats.includes(item.category) ? item.category : 'Inne';
+        customCatInput.classList.add('hidden');
+        customCatInput.value = '';
+        buyInput.value = item.buyPrice || '';
+        sellInput.value = item.sellPrice || '';
+        noteInput.value = item.note || '';
+        state.currentItemPhotoBase64 = item.photo || '';
+      } else {
+        titleEl.textContent = 'Dodaj przedmiot';
+        nameInput.value = '';
+        catSelect.value = 'Elektronika';
+        customCatInput.classList.add('hidden');
+        customCatInput.value = '';
+        buyInput.value = '';
+        sellInput.value = '';
+        noteInput.value = '';
+        state.currentItemPhotoBase64 = '';
+      }
+
+      renderItemPhotoPreview();
+      updateLiveProfitPreview();
+      openModal('modal-item');
+    };
+
+    window.handleCategorySelectChange = function() {
+      const val = document.getElementById('item-category-select').value;
+      const customInput = document.getElementById('item-custom-category-input');
+      if (val === '__custom__') {
+        customInput.classList.remove('hidden');
+        customInput.focus();
+      } else {
+        customInput.classList.add('hidden');
+      }
+    };
+
+    window.updateLiveProfitPreview = function() {
+      const buy = parseFloat(document.getElementById('item-buy-input').value) || 0;
+      const sell = parseFloat(document.getElementById('item-sell-input').value) || 0;
+      const profit = sell - buy;
+      const el = document.getElementById('item-profit-preview');
+      el.textContent = `${profit >= 0 ? '+' : ''}${formatPLN(profit)}`;
+      el.className = profit >= 0 ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-iosRed font-bold';
+    };
+
+    window.handlePhotoUpload = function(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const maxDim = 640;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+
+          state.currentItemPhotoBase64 = canvas.toDataURL('image/jpeg', 0.72);
+          renderItemPhotoPreview();
+          showToast("Zdjęcie dodane i zoptymalizowane.", "success");
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.clearItemPhoto = function() {
+      state.currentItemPhotoBase64 = '';
+      document.getElementById('item-photo-input').value = '';
+      renderItemPhotoPreview();
+    };
+
+    function renderItemPhotoPreview() {
+      const box = document.getElementById('item-photo-preview-box');
+      const btnRemove = document.getElementById('btn-remove-photo');
+      if (state.currentItemPhotoBase64) {
+        box.innerHTML = `<img src="${state.currentItemPhotoBase64}" class="w-full h-full object-cover" />`;
+        btnRemove.classList.remove('hidden');
+      } else {
+        box.innerHTML = `<i class="ph ph-image text-2xl text-slate-400"></i>`;
+        btnRemove.classList.add('hidden');
+      }
+    }
+
+    window.saveItem = async function() {
+      const name = document.getElementById('item-name-input').value.trim();
+      if (!name) {
+        showToast("Podaj nazwę przedmiotu.", "error");
+        return;
+      }
+
+      let category = document.getElementById('item-category-select').value;
+      if (category === '__custom__') {
+        category = document.getElementById('item-custom-category-input').value.trim() || 'Inne';
+      }
+
+      const buyPrice = parseFloat(document.getElementById('item-buy-input').value) || 0;
+      const sellPrice = parseFloat(document.getElementById('item-sell-input').value) || 0;
+      const note = document.getElementById('item-note-input').value.trim();
+
+      const id = state.editingItemId || generateId('itm');
+      const existingItem = state.editingItemId ? state.items.find(i => i.id === id) : null;
+
+      const payload = {
+        spaceCode: state.spaceCode,
+        boxId: existingItem ? existingItem.boxId : state.selectedBoxId,
+        name,
+        category,
+        buyPrice,
+        sellPrice,
+        note,
+        photo: state.currentItemPhotoBase64 || '',
+        createdAt: existingItem ? (existingItem.createdAt || Date.now()) : Date.now(),
+        updatedAt: Date.now()
+      };
+
+      closeModal('modal-item');
+
+      if (state.editingItemId) {
+        state.items = state.items.map(i => i.id === id ? { id, ...payload } : i);
+      } else {
+        state.items.push({ id, ...payload });
+      }
+      await saveLocalSnapshot();
+      onDataUpdated();
+
+      if (state.connectionMode === 'cloud' && db && currentUser) {
+        try {
+          if (state.editingItemId) {
+            await updateDoc(getPublicDoc('inv_items', id), payload);
+          } else {
+            await setDoc(getPublicDoc('inv_items', id), payload);
+          }
+          showToast("Przedmiot zapisany w chmurze.", "success");
+        } catch (err) {
+          console.error("Błąd zapisu przedmiotu:", err);
+          showToast("Zapisano lokalnie (błąd chmury).", "info");
+        }
+      } else {
+        showToast("Przedmiot zapisany lokalnie.", "success");
+      }
+    };
+
+    // --- 9. USUWANIE ELEMENTÓW ---
+    window.confirmDeleteEntity = function(type, id, name) {
+      const labelMap = { location: 'lokalizację', rack: 'regał', box: 'box' };
+      document.getElementById('confirm-title').textContent = `Usunąć ${labelMap[type]}?`;
+      document.getElementById('confirm-message').textContent = `Usuniesz „${name}” wraz z całą zawartością w środku.`;
+
+      const yesBtn = document.getElementById('btn-confirm-yes');
+      yesBtn.onclick = async () => {
+        closeModal('modal-confirm');
+        await deleteEntityCascade(type, id);
+      };
+      openModal('modal-confirm');
+    };
+
+    async function deleteEntityCascade(type, id) {
+      const colName = type === 'location' ? 'inv_locations' : type === 'rack' ? 'inv_racks' : 'inv_boxes';
+      const stateKey = type === 'location' ? 'locations' : type === 'rack' ? 'racks' : 'boxes';
+
+      // Znajdź elementy podrzędne do usunięcia
+      let rackIdsToRemove = [];
+      let boxIdsToRemove = [];
+      let itemIdsToRemove = [];
+
+      if (type === 'location') {
+        rackIdsToRemove = state.racks.filter(r => r.locationId === id).map(r => r.id);
+        boxIdsToRemove = state.boxes.filter(b => rackIdsToRemove.includes(b.rackId)).map(b => b.id);
+        itemIdsToRemove = state.items.filter(i => boxIdsToRemove.includes(i.boxId)).map(i => i.id);
+      } else if (type === 'rack') {
+        boxIdsToRemove = state.boxes.filter(b => b.rackId === id).map(b => b.id);
+        itemIdsToRemove = state.items.filter(i => boxIdsToRemove.includes(i.boxId)).map(i => i.id);
+      } else if (type === 'box') {
+        itemIdsToRemove = state.items.filter(i => i.boxId === id).map(i => i.id);
+      }
+
+      state[stateKey] = state[stateKey].filter(e => e.id !== id);
+      if (rackIdsToRemove.length) state.racks = state.racks.filter(r => !rackIdsToRemove.includes(r.id));
+      if (boxIdsToRemove.length) state.boxes = state.boxes.filter(b => !boxIdsToRemove.includes(b.id));
+      if (itemIdsToRemove.length) state.items = state.items.filter(i => !itemIdsToRemove.includes(i.id));
+
+      await saveLocalSnapshot();
+      onDataUpdated();
+
+      if (state.connectionMode === 'cloud' && db && currentUser) {
+        try {
+          await deleteDoc(getPublicDoc(colName, id));
+          for (const rId of rackIdsToRemove) await deleteDoc(getPublicDoc('inv_racks', rId));
+          for (const bId of boxIdsToRemove) await deleteDoc(getPublicDoc('inv_boxes', bId));
+          for (const iId of itemIdsToRemove) await deleteDoc(getPublicDoc('inv_items', iId));
+        } catch (err) {
+          console.error("Błąd usuwania w chmurze:", err);
+        }
+      }
+      showToast("Usunięto pomyślnie.", "success");
+    }
+
+    window.confirmDeleteItem = function(itemId, name) {
+      document.getElementById('confirm-title').textContent = 'Usunąć przedmiot?';
+      document.getElementById('confirm-message').textContent = `Czy na pewno chcesz usunąć „${name}”?`;
+
+      const yesBtn = document.getElementById('btn-confirm-yes');
+      yesBtn.onclick = async () => {
+        closeModal('modal-confirm');
+        state.items = state.items.filter(i => i.id !== itemId);
+        await saveLocalSnapshot();
+        onDataUpdated();
+
+        if (state.connectionMode === 'cloud' && db && currentUser) {
+          try {
+            await deleteDoc(getPublicDoc('inv_items', itemId));
+          } catch (err) {
+            console.error("Błąd usuwania przedmiotu:", err);
+          }
+        }
+        showToast("Przedmiot usunięty.", "success");
+      };
+      openModal('modal-confirm');
+    };
+
+    // --- 10. GENERATOR KODÓW QR I EKSPORT PNG (LOKALIZACJA / REGAŁ / BOX) ---
+    let currentQrTarget = null;
+
+    window.openQrModal = function(typeOrId, maybeId) {
+      const type = maybeId ? typeOrId : 'box';
+      const id = maybeId || typeOrId;
+
+      const baseUrl = window.location.href.split('?')[0].split('#')[0];
+      let qrPayloadUrl = '';
+      let badge = '';
+      let modalTitle = '';
+      let pathText = '';
+      let mainTitle = '';
+      let statsText = '';
+      let description = '';
+
+      if (type === 'location') {
+        const loc = state.locations.find(l => l.id === id);
+        if (!loc) return;
+
+        const locRacks = state.racks.filter(r => r.locationId === loc.id);
+        const rackIds = new Set(locRacks.map(r => r.id));
+        const locBoxes = state.boxes.filter(b => rackIds.has(b.rackId));
+        const boxIds = new Set(locBoxes.map(b => b.id));
+        const locItems = state.items.filter(i => boxIds.has(i.boxId));
+
+        badge = 'LOKALIZACJA';
+        modalTitle = 'Etykieta QR Lokalizacji';
+        pathText = `Magazyn: ${state.spaceCode}`;
+        mainTitle = loc.name;
+        statsText = `${locRacks.length} regałów • ${locBoxes.length} boxów • ${locItems.length} przedmiotów`;
+        description = loc.description || '';
+        qrPayloadUrl = `${baseUrl}?magazyn=${encodeURIComponent(state.spaceCode)}&loc=${encodeURIComponent(loc.id)}`;
+      } else if (type === 'rack') {
+        const rack = state.racks.find(r => r.id === id);
+        if (!rack) return;
+
+        const loc = state.locations.find(l => l.id === rack.locationId);
+        const rackBoxes = state.boxes.filter(b => b.rackId === rack.id);
+        const boxIds = new Set(rackBoxes.map(b => b.id));
+        const rackItems = state.items.filter(i => boxIds.has(i.boxId));
+
+        badge = 'REGAŁ';
+        modalTitle = 'Etykieta QR Regału';
+        pathText = loc ? loc.name : 'Domowy Magazyn';
+        mainTitle = rack.name;
+        statsText = `${rackBoxes.length} boxów • ${rackItems.length} przedmiotów`;
+        description = rack.description || '';
+        qrPayloadUrl = `${baseUrl}?magazyn=${encodeURIComponent(state.spaceCode)}&rack=${encodeURIComponent(rack.id)}`;
+      } else {
+        const box = state.boxes.find(b => b.id === id);
+        if (!box) return;
+
+        const rack = state.racks.find(r => r.id === box.rackId);
+        const loc = rack ? state.locations.find(l => l.id === rack.locationId) : null;
+        const boxItems = state.items.filter(i => i.boxId === box.id);
+
+        badge = 'BOX';
+        modalTitle = 'Etykieta QR Boxa';
+        pathText = `${loc ? loc.name : 'Magazyn'} • ${rack ? rack.name : 'Regał'}`;
+        mainTitle = box.name;
+        statsText = `${boxItems.length} przedmiotów w środku`;
+        description = box.description || '';
+        qrPayloadUrl = `${baseUrl}?magazyn=${encodeURIComponent(state.spaceCode)}&box=${encodeURIComponent(box.id)}`;
+      }
+
+      currentQrTarget = {
+        type,
+        id,
+        name: mainTitle,
+        badge,
+        path: pathText,
+        statsText,
+        description
+      };
+
+      document.getElementById('modal-qr-title').textContent = modalTitle;
+      document.getElementById('qr-label-badge').textContent = badge;
+      document.getElementById('qr-label-path').textContent = pathText;
+      document.getElementById('qr-label-box-name').textContent = mainTitle;
+      document.getElementById('qr-label-stats').textContent = statsText;
+      document.getElementById('qr-label-code').textContent = `ID: ${id}`;
+
+      const qrContainer = document.getElementById('qrcode-canvas-container');
+      qrContainer.innerHTML = '';
+
+      new QRCode(qrContainer, {
+        text: qrPayloadUrl,
+        width: 200,
+        height: 200,
+        colorDark: "#000000",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.M
+      });
+
+      openModal('modal-qr');
+    };
+
+    window.downloadQrPng = function() {
+      if (!currentQrTarget) return;
+      const qrCanvas = document.querySelector('#qrcode-canvas-container canvas');
+      if (!qrCanvas) {
+        showToast("Nie udało się wygenerować pliku PNG.", "error");
+        return;
+      }
+
+      const labelCanvas = document.createElement('canvas');
+      labelCanvas.width = 520;
+      labelCanvas.height = 660;
+      const ctx = labelCanvas.getContext('2d');
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, 520, 660);
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(16, 16, 488, 628);
+
+      ctx.fillStyle = '#F1F5F9';
+      ctx.fillRect(175, 34, 170, 30);
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(currentQrTarget.badge, 260, 54);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText(currentQrTarget.path.toUpperCase(), 260, 92);
+
+      ctx.drawImage(qrCanvas, 100, 115, 320, 320);
+
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(currentQrTarget.name, 260, 482);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = '600 18px sans-serif';
+      ctx.fillText(currentQrTarget.statsText, 260, 520);
+
+      if (currentQrTarget.description) {
+        ctx.fillStyle = '#64748B';
+        ctx.font = '16px sans-serif';
+        ctx.fillText(currentQrTarget.description.slice(0, 42), 260, 552);
+      }
+
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '15px monospace';
+      ctx.fillText(`ID: ${currentQrTarget.id}`, 260, 595);
+
+      const safeName = currentQrTarget.name.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const link = document.createElement('a');
+      link.download = `QR_${currentQrTarget.badge}_${safeName}.png`;
+      link.href = labelCanvas.toDataURL('image/png');
+      link.click();
+      showToast("Pobrano etykietę QR (PNG).", "success");
+    };
+
+    // --- 11. SKANER KODÓW QR (APARAT W APLIKACJI) ---
+    let html5QrScanner = null;
+
+    window.startQrScanner = async function() {
+      const placeholder = document.getElementById('scanner-placeholder');
+      const controls = document.getElementById('scanner-controls');
+
+      try {
+        placeholder.classList.add('hidden');
+        controls.classList.remove('hidden');
+
+        html5QrScanner = new Html5Qrcode("qr-reader");
+        await html5QrScanner.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => {
+            handleScannedQrText(decodedText);
+          },
+          () => {}
+        );
+      } catch (err) {
+        console.error("Błąd uruchomienia kamery:", err);
+        placeholder.classList.remove('hidden');
+        controls.classList.add('hidden');
+        showToast("Brak dostępu do kamery. Zezwól na aparat w ustawieniach Safari lub użyj zwykłego aparatu iPhone'a.", "error");
+      }
+    };
+
+    window.stopQrScanner = async function() {
+      if (html5QrScanner) {
+        try {
+          await html5QrScanner.stop();
+          html5QrScanner.clear();
+        } catch (e) {}
+        html5QrScanner = null;
+      }
+      document.getElementById('scanner-placeholder').classList.remove('hidden');
+      document.getElementById('scanner-controls').classList.add('hidden');
+    };
+
+    function handleScannedQrText(text) {
+      let locId = null;
+      let rackId = null;
+      let boxId = null;
+      let scannedSpace = null;
+
+      try {
+        const url = new URL(text);
+        locId = url.searchParams.get('loc');
+        rackId = url.searchParams.get('rack');
+        boxId = url.searchParams.get('box');
+        scannedSpace = url.searchParams.get('space') || url.searchParams.get('magazyn');
+      } catch (e) {
+        const raw = text.trim();
+        if (raw.startsWith('loc_')) locId = raw;
+        else if (raw.startsWith('rac_')) rackId = raw;
+        else boxId = raw;
+      }
+
+      if (scannedSpace && sanitizeSpaceCode(scannedSpace) !== state.spaceCode) {
+        const cleanSpace = sanitizeSpaceCode(scannedSpace);
+        state.spaceCode = cleanSpace;
+        document.getElementById('space-code-input').value = cleanSpace;
+        state.pendingDeepLink = boxId
+          ? { type: 'box', id: boxId }
+          : rackId
+            ? { type: 'rack', id: rackId }
+            : locId
+              ? { type: 'location', id: locId }
+              : null;
+        stopQrScanner();
+        initFirebaseAndSync();
+        showToast(`Przełączono na magazyn: ${cleanSpace}`, "success");
+        return;
+      }
+
+      if (boxId) {
+        const foundBox = state.boxes.find(b => b.id === boxId);
+        if (foundBox) {
+          stopQrScanner();
+          openBoxDirectly(foundBox.id);
+          showToast(`Zeskanowano Box: ${foundBox.name}`, "success");
+          return;
+        }
+      }
+
+      if (rackId) {
+        const foundRack = state.racks.find(r => r.id === rackId);
+        if (foundRack) {
+          stopQrScanner();
+          openRackDirectly(foundRack.id);
+          showToast(`Zeskanowano Regał: ${foundRack.name}`, "success");
+          return;
+        }
+      }
+
+      if (locId) {
+        const foundLoc = state.locations.find(l => l.id === locId);
+        if (foundLoc) {
+          stopQrScanner();
+          openLocationDirectly(foundLoc.id);
+          showToast(`Zeskanowano Lokalizację: ${foundLoc.name}`, "success");
+          return;
+        }
+      }
+
+      showToast("Nie rozpoznano kodu QR lub nie należy on do tego magazynu.", "error");
+    }
+
+    // --- 12. GLOBALNA WYSZUKIWARKA I STATYSTYKI ---
+    function updateDropdowns() {
+      const locSelect = document.getElementById('global-filter-loc');
+      const currentLoc = locSelect.value;
+      locSelect.innerHTML = `<option value="all">Wszystkie lokalizacje</option>` +
+        state.locations.map(l => `<option value="${l.id}">${escapeHtml(l.name)}</option>`).join('');
+      if ([...locSelect.options].some(o => o.value === currentLoc)) locSelect.value = currentLoc;
+
+      const catSelect = document.getElementById('global-filter-cat');
+      const currentCat = catSelect.value;
+      const cats = [...new Set(state.items.map(i => i.category || 'Inne'))].sort((a, b) => a.localeCompare(b, 'pl'));
+      catSelect.innerHTML = `<option value="all">Wszystkie kategorie</option>` +
+        cats.map(c => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join('');
+      if ([...catSelect.options].some(o => o.value === currentCat)) catSelect.value = currentCat;
+
+      const quickJump = document.getElementById('quick-box-jump');
+      const locOpts = state.locations.map(l =>
+        `<option value="location:${l.id}">📍 Lokalizacja: ${escapeHtml(l.name)}</option>`
+      ).join('');
+      const rackOpts = state.racks.map(r => {
+        const l = state.locations.find(lc => lc.id === r.locationId);
+        return `<option value="rack:${r.id}">🗄️ Regał: ${l ? escapeHtml(l.name) : '?'} › ${escapeHtml(r.name)}</option>`;
+      }).join('');
+      const boxOpts = state.boxes.map(b => {
+        const r = state.racks.find(rk => rk.id === b.rackId);
+        const l = r ? state.locations.find(lc => lc.id === r.locationId) : null;
+        return `<option value="box:${b.id}">📦 Box: ${l ? escapeHtml(l.name) : '?'} › ${r ? escapeHtml(r.name) : '?'} › ${escapeHtml(b.name)}</option>`;
+      }).join('');
+
+      quickJump.innerHTML = `<option value="">-- Wybierz lokalizację, regał lub box --</option>` + locOpts + rackOpts + boxOpts;
+    }
+
+    window.renderGlobalSearch = function() {
+      const query = (document.getElementById('global-search-input').value || '').toLowerCase().trim();
+      const locFilter = document.getElementById('global-filter-loc').value;
+      const catFilter = document.getElementById('global-filter-cat').value;
+      const sortBy = document.getElementById('global-sort-select').value;
+
+      let filtered = state.items.filter(item => {
+        const box = state.boxes.find(b => b.id === item.boxId);
+        const rack = box ? state.racks.find(r => r.id === box.rackId) : null;
+        const locId = rack ? rack.locationId : null;
+
+        const matchLoc = locFilter === 'all' || locId === locFilter;
+        const matchCat = catFilter === 'all' || (item.category || 'Inne') === catFilter;
+        const matchQuery = !query ||
+          (item.name || '').toLowerCase().includes(query) ||
+          (item.category || '').toLowerCase().includes(query) ||
+          (item.note || '').toLowerCase().includes(query) ||
+          (box && box.name.toLowerCase().includes(query));
+
+        return matchLoc && matchCat && matchQuery;
+      });
+
+      filtered = sortItemsArray(filtered, sortBy);
+
+      const sumSell = filtered.reduce((s, i) => s + (Number(i.sellPrice) || 0), 0);
+      document.getElementById('global-search-summary').innerHTML = `
+        <span>Znaleziono: ${filtered.length} szt.</span>
+        <span>Wartość: ${formatPLN(sumSell)}</span>
+      `;
+
+      const container = document.getElementById('global-search-results');
+      if (filtered.length === 0) {
+        container.innerHTML = renderEmptyState('Brak wyników', 'Spróbuj wpisać inną nazwę przedmiotu lub zmień filtry.');
+      } else {
+        container.innerHTML = filtered.map(item => renderItemCard(item, true)).join('');
+      }
+    };
+
+    window.renderStats = function() {
+      const totalBuy = state.items.reduce((s, i) => s + (Number(i.buyPrice) || 0), 0);
+      const totalSell = state.items.reduce((s, i) => s + (Number(i.sellPrice) || 0), 0);
+      const totalProfit = totalSell - totalBuy;
+
+      document.getElementById('stat-total-buy').textContent = formatPLN(totalBuy);
+      document.getElementById('stat-total-sell').textContent = formatPLN(totalSell);
+      document.getElementById('stat-total-profit').textContent = `${totalProfit >= 0 ? '+' : ''}${formatPLN(totalProfit)}`;
+
+      document.getElementById('stat-count-loc').textContent = state.locations.length;
+      document.getElementById('stat-count-rack').textContent = state.racks.length;
+      document.getElementById('stat-count-box').textContent = state.boxes.length;
+      document.getElementById('stat-count-item').textContent = state.items.length;
+
+      const catMap = {};
+      state.items.forEach(i => {
+        const c = i.category || 'Inne';
+        if (!catMap[c]) catMap[c] = { count: 0, sell: 0, buy: 0 };
+        catMap[c].count += 1;
+        catMap[c].sell += Number(i.sellPrice) || 0;
+        catMap[c].buy += Number(i.buyPrice) || 0;
+      });
+
+      const catListEl = document.getElementById('stat-categories-list');
+      const catEntries = Object.entries(catMap).sort((a, b) => b[1].sell - a[1].sell);
+      if (catEntries.length === 0) {
+        catListEl.innerHTML = `<p class="text-xs text-slate-400">Dodaj przedmioty, aby zobaczyć statystyki kategorii.</p>`;
+      } else {
+        catListEl.innerHTML = catEntries.map(([cat, data]) => {
+          const pct = totalSell > 0 ? Math.round((data.sell / totalSell) * 100) : 0;
+          return `
+            <div class="space-y-1">
+              <div class="flex justify-between text-xs font-semibold">
+                <span>${escapeHtml(cat)} <span class="text-slate-400 font-normal">(${data.count} szt.)</span></span>
+                <span>${formatPLN(data.sell)}</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div class="h-full bg-iosBlue rounded-full" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const locListEl = document.getElementById('stat-locations-list');
+      if (state.locations.length === 0) {
+        locListEl.innerHTML = `<p class="text-xs text-slate-400">Brak utworzonych lokalizacji.</p>`;
+      } else {
+        locListEl.innerHTML = state.locations.map(loc => {
+          const rackIds = new Set(state.racks.filter(r => r.locationId === loc.id).map(r => r.id));
+          const boxIds = new Set(state.boxes.filter(b => rackIds.has(b.rackId)).map(b => b.id));
+          const locItems = state.items.filter(i => boxIds.has(i.boxId));
+          const sellVal = locItems.reduce((s, i) => s + (Number(i.sellPrice) || 0), 0);
+          return `
+            <div class="flex items-center justify-between py-1.5 border-b last:border-0 border-slate-100 dark:border-slate-800 text-xs">
+              <div>
+                <p class="font-bold">${escapeHtml(loc.name)}</p>
+                <p class="text-slate-400">${locItems.length} przedmiotów w ${boxIds.size} boxach</p>
+              </div>
+              <span class="font-bold text-iosBlue">${formatPLN(sellVal)}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    };
+
+    // --- 13. ZARZĄDZANIE KODEM MAGAZYNU ORAZ EKSPORT/IMPORT JSON ---
+    window.openSpaceModal = function() {
+      document.getElementById('space-code-input').value = state.spaceCode;
+      openModal('modal-space');
+    };
+
+    window.generateNewSpaceCode = function() {
+      const words = ['DOM', 'PARA', 'BOX', 'SKARB', 'MAGAZYN'];
+      const w = words[Math.floor(Math.random() * words.length)];
+      const num = Math.floor(1000 + Math.random() * 9000);
+      document.getElementById('space-code-input').value = `${w}-${num}`;
+    };
+
+    window.applySpaceCode = function() {
+      const raw = document.getElementById('space-code-input').value;
+      const clean = sanitizeSpaceCode(raw);
+      state.spaceCode = clean;
+      state.selectedLocationId = null;
+      state.selectedRackId = null;
+      state.selectedBoxId = null;
+
+      document.getElementById('space-code-input').value = clean;
+
+      const newUrl = `${window.location.pathname}?space=${encodeURIComponent(clean)}`;
+      window.history.replaceState({}, '', newUrl);
+
+      closeModal('modal-space');
+      initFirebaseAndSync();
+      showToast(`Przełączono na magazyn: ${clean}`, "success");
+    };
+
+    window.copySpaceInviteLink = function() {
+      const clean = sanitizeSpaceCode(document.getElementById('space-code-input').value);
+      const baseUrl = window.location.href.split('?')[0].split('#')[0];
+      const inviteUrl = `${baseUrl}?space=${encodeURIComponent(clean)}`;
+
+      const tempInput = document.createElement('textarea');
+      tempInput.value = inviteUrl;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+
+      showToast("Skopiowano link! Wyślij go narzeczonej.", "success");
+    };
+
+    window.exportBackupJson = function() {
+      const backupData = {
+        app: 'DomowyMagazynPWA',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        spaceCode: state.spaceCode,
+        locations: state.locations,
+        racks: state.racks,
+        boxes: state.boxes,
+        items: state.items
+      };
+
+      const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `Magazyn_${state.spaceCode}_${dateStr}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Wyeksportowano kopię JSON.", "success");
+    };
+
+    window.importBackupJson = function(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed.locations) || !Array.isArray(parsed.boxes)) {
+            throw new Error("Nieprawidłowy format pliku kopii.");
+          }
+
+          state.locations = parsed.locations.map(l => ({ ...l, spaceCode: state.spaceCode }));
+          state.racks = (parsed.racks || []).map(r => ({ ...r, spaceCode: state.spaceCode }));
+          state.boxes = parsed.boxes.map(b => ({ ...b, spaceCode: state.spaceCode }));
+          state.items = (parsed.items || []).map(i => ({ ...i, spaceCode: state.spaceCode }));
+
+          state.selectedLocationId = null;
+          state.selectedRackId = null;
+          state.selectedBoxId = null;
+
+          await saveLocalSnapshot();
+          onDataUpdated();
+
+          // Jeśli chmura jest aktywna, wyślij zaimportowane dane również do chmury
+          if (state.connectionMode === 'cloud' && db && currentUser) {
+            for (const l of state.locations) await setDoc(getPublicDoc('inv_locations', l.id), l);
+            for (const r of state.racks) await setDoc(getPublicDoc('inv_racks', r.id), r);
+            for (const b of state.boxes) await setDoc(getPublicDoc('inv_boxes', b.id), b);
+            for (const i of state.items) await setDoc(getPublicDoc('inv_items', i.id), i);
+          }
+
+          closeModal('modal-space');
+          showToast(`Wczytano kopię: ${state.locations.length} lokalizacji, ${state.items.length} przedmiotów.`, "success");
+        } catch (err) {
+          console.error("Błąd importu JSON:", err);
+          showToast("Błąd wczytywania pliku JSON.", "error");
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    // --- 14. FUNKCJE POMOCNICZE UI ---
+    window.openModal = function(id) {
+      document.getElementById(id).classList.remove('hidden');
+    };
+
+    window.closeModal = function(id) {
+      document.getElementById(id).classList.add('hidden');
+    };
+
+    window.openPwaHelpModal = function() {
+      openModal('modal-pwa-help');
+    };
+
+    window.zoomPhoto = function(src) {
+      document.getElementById('zoomed-photo-img').src = src;
+      openModal('modal-photo-zoom');
+    };
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : type === 'success'
+          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+          : 'bg-slate-800 text-white';
+
+      toast.className = `${colors} px-4 py-3 rounded-2xl shadow-xl text-xs font-semibold flex items-center justify-center text-center transition-all duration-300 transform translate-y-0 opacity-100`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-10px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    function renderEmptyState(title, subtitle) {
+      return `
+        <div class="bg-white dark:bg-slate-900 rounded-3xl p-8 text-center border border-dashed border-slate-300 dark:border-slate-800 space-y-2">
+          <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
+            <i class="ph ph-folder-open text-2xl"></i>
+          </div>
+          <h3 class="font-bold text-sm text-slate-800 dark:text-slate-200">${escapeHtml(title)}</h3>
+          <p class="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">${escapeHtml(subtitle)}</p>
+        </div>
+      `;
+    }
+
+    function formatPLN(val) {
+      return new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(val || 0);
+    }
+
+    function pluralizeBoxes(n) {
+      if (n === 1) return 'box';
+      if (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) return 'boxy';
+      return 'boxów';
+    }
+
+    function generateId(prefix) {
+      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      return String(str || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    // Start aplikacji
+    initFirebaseAndSync();
+  </script>
+</body>
+</html>
